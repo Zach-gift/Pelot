@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Profile {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username           String              @unique
+  email              String              @unique
+  passwordHash       String?             @map("password_hash")
+  pinHash            String?             @map("pin_hash")
+  role               String?             @default("loan_officer")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
+  passwordResetCodes PasswordResetCode[]
+  notifications      Notification[]
+  devicePushTokens   DevicePushToken[]
+
+  @@map("profiles")
+}
+
+model PasswordResetCode {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId    String    @map("profile_id") @db.Uuid
+  codeHash     String    @map("code_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  attemptCount Int       @default(0) @map("attempt_count")
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  profile      Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, createdAt(sort: Desc)], map: "password_reset_codes_profile_created_idx")
+  @@map("password_reset_codes")
+}
+
+model Borrower {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String
+  phone      String?
+  email      String?
+  location   String?
+  risk       String?  @default("Low")
+  nationalId String?  @map("national_id")
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  loans      Loan[]
+
+  @@map("borrowers")
+}
+
+model Loan {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  borrowerId       String    @map("borrower_id") @db.Uuid
+  loanReference    String    @unique @map("loan_reference")
+  title            String    @default("Personal Loan")
+  principalAmount  Decimal   @map("principal_amount") @db.Decimal(12, 2)
+  interestRate     Decimal   @default(0.00) @map("interest_rate") @db.Decimal(5, 2)
+  termMonths       Int       @default(1) @map("term_months")
+  balanceRemaining Decimal   @map("balance_remaining") @db.Decimal(12, 2)
+  status           String    @default("Current")
+  startDate        DateTime  @default(dbgenerated("CURRENT_DATE")) @map("start_date") @db.Date
+  dueDate          DateTime  @map("due_date") @db.Date
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  borrower         Borrower  @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
+  payments         Payment[]
+
+  @@map("loans")
+}
+
+model Payment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  loanId         String   @map("loan_id") @db.Uuid
+  amount         Decimal  @db.Decimal(12, 2)
+  paymentMethod  String   @default("EFT") @map("payment_method")
+  transactionRef String?  @map("transaction_ref")
+  paidAt         DateTime @default(now()) @map("paid_at") @db.Timestamptz(6)
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  loan           Loan     @relation(fields: [loanId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Notification {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipientId String    @map("recipient_id") @db.Uuid
+  title       String
+  message     String
+  type        String    @default("payment_due")
+  priority    String    @default("medium")
+  isRead      Boolean   @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+  actionRoute String?   @map("action_route")
+  metadata    Json      @default("{}")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  recipient   Profile   @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, createdAt(sort: Desc)], map: "notifications_recipient_created_idx")
+  @@map("notifications")
+}
+
+model DevicePushToken {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId     String   @map("profile_id") @db.Uuid
+  expoPushToken String   @map("expo_push_token")
+  deviceType    String?  @map("device_type")
+  isActive      Boolean  @default(true) @map("is_active")
+  lastUsedAt    DateTime @default(now()) @map("last_used_at") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  profile       Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, expoPushToken])
+  @@map("device_push_tokens")
+}
